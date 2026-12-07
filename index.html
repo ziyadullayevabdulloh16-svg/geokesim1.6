@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GeoKesim — Izlar usuli</title>
+<style>
+:root{--bg:#0b1220;--panel:#121d31;--panel2:#192741;--text:#edf4ff;--muted:#a9b8d0;--accent:#55c7ff;--red:#ff596d;--yellow:#ffd166}
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,Helvetica,sans-serif;background:linear-gradient(135deg,#08111f,#132642);color:var(--text);min-height:100vh}
+header{padding:22px 5vw 14px;border-bottom:1px solid #293b59}
+h1{margin:0 0 7px;font-size:clamp(24px,4vw,34px)}
+header p{margin:0;color:var(--muted)}
+main{max-width:1200px;margin:22px auto;padding:0 16px;display:grid;grid-template-columns:290px 1fr;gap:18px}
+.panel,.stage{background:rgba(18,29,49,.96);border:1px solid #2a3d5d;border-radius:16px;box-shadow:0 12px 35px #0003}
+.panel{padding:18px}
+.panel h2{font-size:17px;margin:0 0 14px}
+label{display:block;font-size:13px;color:var(--muted);margin:13px 0 6px}
+select,button{width:100%;border:1px solid #385172;border-radius:9px;padding:11px 12px;background:#0e192b;color:var(--text);font-size:14px}
+button{cursor:pointer;background:#173958;border-color:#2c6a91;font-weight:600;transition:.15s}
+button:hover{background:#20557c;transform:translateY(-1px)}
+button.secondary{background:#202f49;border-color:#3a4d6c}
+button:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.note{font-size:12px;line-height:1.5;color:var(--muted);margin-top:14px}
+.status{margin-top:12px;padding:10px;border-radius:9px;background:#0c1728;color:#c9eaff;font-size:13px;line-height:1.45;min-height:52px}
+.stage{padding:14px;min-width:0}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.toolbar button{width:auto;padding:9px 13px}
+#view{width:100%;height:min(68vh,620px);min-height:390px;display:block;border-radius:12px;background:radial-gradient(ellipse at center,#1b3150,#0c1729 75%);touch-action:none}
+.legend{display:flex;gap:16px;flex-wrap:wrap;color:var(--muted);font-size:12px;padding:10px 3px 0}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+footer{max-width:1200px;margin:0 auto;padding:0 16px 24px;color:#8192ad;font-size:12px}
+@media(max-width:800px){main{grid-template-columns:1fr}.panel{order:1}.stage{order:2}#view{min-height:330px;height:55vh}}
+</style>
+</head>
+<body>
+<header>
+<h1>GeoKesim — Fazoviy shakllar</h1>
+<p>Shaklni tanlang, aylantiring va kesim tekisligini uchta nuqta orqali tuzing.</p>
+</header>
+<main>
+<section class="panel">
+<h2>Boshqaruv paneli</h2>
+<label for="shape">Geometrik shakl</label>
+<select id="shape">
+<option value="cube">Kub</option>
+<option value="prism">Uchburchakli prizma</option>
+<option value="pyramid">To‘rtburchakli piramida</option>
+<option value="tetra">Uchburchakli piramida (tetraedr)</option>
+</select>
+<label for="method">Qurish usuli</label>
+<select id="method">
+<option value="points">3 nuqta usuli</option>
+<option value="traces">Izlar usuli</option>
+</select>
+<div class="actions">
+<button id="draw">Shaklni chizish</button>
+<button id="reset" class="secondary">Qayta boshlash</button>
+</div>
+<div class="actions">
+<button id="clear" class="secondary">Nuqtalarni tozalash</button>
+<button id="auto" class="secondary">Namuna kesim</button>
+</div>
+<div class="status" id="status">Shakl tayyor. Kesim tekisligini qurish uchun shakl ustidagi 3 ta uchni bosing.</div>
+<div class="note">
+<b>Foydalanish:</b><br>
+1. Shaklni tanlang.<br>
+2. “3 nuqta usuli”da shaklning 3 ta uchini bosing. Dastur tekislik va kesim ko‘pburchagini chizadi.<br>
+3. “Izlar usuli”da yuzalardagi iz kesmalarini ko‘rish uchun 3 ta uchni tanlang.<br>
+4. Shaklni sichqoncha bilan tortib aylantiring. Telefon/planshetda barmoq bilan suring.
+</div>
+</section>
+<section class="stage">
+<div class="toolbar">
+<button id="left" class="secondary">⟲ Chapga</button>
+<button id="right" class="secondary">⟳ O‘ngga</button>
+<button id="up" class="secondary">↑ Yuqoriga</button>
+<button id="down" class="secondary">↓ Pastga</button>
+</div>
+<svg id="view" viewBox="0 0 800 560" role="img" aria-label="3D geometrik shakl"></svg>
+<div class="legend">
+<span><i class="dot" style="background:#9db9d8"></i>Shakl qirralari</span>
+<span><i class="dot" style="background:#ff596d"></i>Kesim chizig‘i</span>
+<span><i class="dot" style="background:#ffd166"></i>Yuzadagi izlar</span>
+<span><i class="dot" style="background:#55c7ff"></i>Tanlangan nuqta</span>
+</div>
+</section>
+</main>
+<footer>GeoKesim — o‘quv maqsadidagi interaktiv geometrik model. Chizma proyeksion ko‘rinishda tasvirlanadi.</footer>
+<script>
+(() => {
+"use strict";
+const svg=document.getElementById('view'), shapeSel=document.getElementById('shape'), methodSel=document.getElementById('method'), statusBox=document.getElementById('status');
+const NS='http://www.w3.org/2000/svg';
+let vertices=[], edges=[], selected=[], yaw=-0.65, pitch=0.45, drag=null, section=[];
+const shapes={
+ cube:{v:[[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]],e:[[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]]},
+ prism:{v:[[-1,-.8,-1],[1,-.8,-1],[0,1,-1],[-1,-.8,1],[1,-.8,1],[0,1,1]],e:[[0,1],[1,2],[2,0],[3,4],[4,5],[5,3],[0,3],[1,4],[2,5]]},
+ pyramid:{v:[[-1,-1,-1],[1,-1,-1],[1,-1,1],[-1,-1,1],[0,1.25,0]],e:[[0,1],[1,2],[2,3],[3,0],[0,4],[1,4],[2,4],[3,4]]},
+ tetra:{v:[[-1,-.8,-.8],[1,-.8,-.8],[0,-.8,1],[0,1,0]],e:[[0,1],[1,2],[2,0],[0,3],[1,3],[2,3]]}
+};
+function el(tag,attrs={}){const n=document.createElementNS(NS,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));return n}
+function project(p){
+ const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+ const x=p[0]*cy-p[2]*sy, z=p[0]*sy+p[2]*cy, y=p[1]*cp-z*sp, zz=p[1]*sp+z*cp;
+ const scale=145/(3.8+zz*.12); return [400+x*scale,280-y*scale];
+}
+function line(a,b,color='#9db9d8',width=2,dash=''){const A=project(vertices[a]),B=project(vertices[b]);svg.appendChild(el('line',{x1:A[0],y1:A[1],x2:B[0],y2:B[1],stroke:color,'stroke-width':width,'stroke-linecap':'round','stroke-dasharray':dash}))}
+function cross(a,b){return [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]}
+function sub(a,b){return a.map((x,i)=>x-b[i])}
+function dot(a,b){return a.reduce((s,x,i)=>s+x*b[i],0)}
+function norm(a){return Math.sqrt(dot(a,a))}
+function intersectPlane(){
+ section=[]; if(selected.length!==3)return;
+ const [a,b,c]=selected.map(i=>vertices[i]), n=cross(sub(b,a),sub(c,a)), nl=norm(n);
+ if(nl<1e-7){statusBox.textContent='Bu uchta nuqta bir to‘g‘ri chiziqda yotibdi. Boshqa nuqtalarni tanlang.';return}
+ const d=dot(n,a), eps=1e-7, pts=[];
+ const add=p=>{if(!pts.some(q=>norm(sub(p,q))<1e-5))pts.push(p)};
+ vertices.forEach((p,i)=>{if(Math.abs(dot(n,p)-d)<eps)add(p)});
+ edges.forEach(([i,j])=>{const p=vertices[i],q=vertices[j],fp=dot(n,p)-d,fq=dot(n,q)-d;if(fp*fq< -eps){const t=fp/(fp-fq);add(p.map((x,k)=>x+t*(q[k]-x))) }});
+ if(pts.length<3){statusBox.textContent='Tanlangan tekislik shaklni uchta nuqtadan kam kesdi. Boshqa uchlarni tanlang.';return}
+ const center=pts.reduce((s,p)=>s.map((x,i)=>x+p[i]/pts.length),[0,0,0]);
+ let u=sub(pts[0],center); if(norm(u)<1e-7)u=[1,0,0]; u=u.map(x=>x/norm(u)); const v=cross(n,u);
+ pts.sort((p,q)=>Math.atan2(dot(sub(p,center),v),dot(sub(p,center),u))-Math.atan2(dot(sub(q,center),v),dot(sub(q,center),u)));
+ section=pts;
+}
+function render(){
+ svg.innerHTML='';
+ // soft floor guide
+ svg.appendChild(el('ellipse',{cx:400,cy:430,rx:205,ry:36,fill:'#06101d',opacity:'.35'}));
+ edges.forEach(([a,b])=>line(a,b,'#a8bfdc',2.3));
+ // face/trace representation from selected plane
+ if(section.length>=3){
+  const pts=section.map(project), points=pts.map(p=>p.join(',')).join(' ');
+  if(methodSel.value==='points'){
+   svg.appendChild(el('polygon',{points,fill:'#ff596d', 'fill-opacity':'.19',stroke:'#ff596d','stroke-width':3,'stroke-linejoin':'round'}));
+  } else {
+   // Display each segment of the section as a trace on the visible construction
+   for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length];svg.appendChild(el('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#ffd166','stroke-width':3,'stroke-dasharray':'9 6'}))}
+  }
+ }
+ vertices.forEach((p,i)=>{const [x,y]=project(p),chosen=selected.includes(i);const c=el('circle',{cx:x,cy:y,r:chosen?9:6,fill:chosen?'#55c7ff':'#e6f1ff',stroke:'#0b1728','stroke-width':2,cursor:'pointer'});c.addEventListener('click',ev=>{ev.stopPropagation();choose(i)});svg.appendChild(c);
+ const t=el('text',{x:x+10,y:y-10,fill:'#d8e8ff','font-size':13,'font-weight':'bold'});t.textContent=String.fromCharCode(65+i);svg.appendChild(t);
+ });
+}
+function choose(i){
+ if(selected.includes(i)){selected=selected.filter(x=>x!==i)} else {if(selected.length===3)selected.shift();selected.push(i)}
+ intersectPlane();render();
+ if(selected.length<3)statusBox.textContent=`${selected.length}/3 ta nuqta tanlandi. Yana ${3-selected.length} ta uchni bosing.`;
+ else if(section.length>=3)statusBox.textContent=`Kesim tayyor: ${section.length} ta kesish nuqtasi topildi. ${methodSel.value==='traces'?'Sariq punktirlar — tekislikning izlari.':'Qizil soha — kesim ko‘pburchagi.'}`;
+}
+function loadShape(){const s=shapes[shapeSel.value];vertices=s.v.map(p=>p.slice());edges=s.e.map(e=>e.slice());selected=[];section=[];yaw=-.65;pitch=.45;render();statusBox.textContent='Shakl chizildi. Kesim uchun 3 ta uchni tanlang.'}
+function sample(){selected=[];const n=vertices.length; if(shapeSel.value==='cube')selected=[0,5,6];else if(shapeSel.value==='prism')selected=[0,4,2];else if(shapeSel.value==='pyramid')selected=[0,2,4];else selected=[0,1,3];intersectPlane();render();statusBox.textContent=section.length>=3?`Namuna kesim chizildi (${section.length} ta uch). Nuqtalarni bosib o‘zgartirishingiz mumkin.`:'Namuna uchun boshqa uchlarni tanlang.'}
+document.getElementById('draw').addEventListener('click',loadShape);
+document.getElementById('reset').addEventListener('click',()=>{loadShape()});
+document.getElementById('clear').addEventListener('click',()=>{selected=[];section=[];render();statusBox.textContent='Tanlangan nuqtalar tozalandi.'});
+document.getElementById('auto').addEventListener('click',sample);
+shapeSel.addEventListener('change',loadShape);
+methodSel.addEventListener('change',()=>{intersectPlane();render();statusBox.textContent=selected.length===3?'Ko‘rsatish usuli almashtirildi.':'Avval 3 ta nuqtani tanlang.'});
+document.getElementById('left').onclick=()=>{yaw-=.18;render()};
+document.getElementById('right').onclick=()=>{yaw+=.18;render()};
+document.getElementById('up').onclick=()=>{pitch=Math.min(1.35,pitch+.15);render()};
+document.getElementById('down').onclick=()=>{pitch=Math.max(-1.35,pitch-.15);render()};
+svg.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};svg.setPointerCapture(e.pointerId)});
+svg.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag={x:e.clientX,y:e.clientY};yaw+=dx*.008;pitch=Math.max(-1.35,Math.min(1.35,pitch+dy*.008));render()});
+svg.addEventListener('pointerup',()=>drag=null);svg.addEventListener('pointercancel',()=>drag=null);
+loadShape();
+})();
+</script>
+</body>
+</html>
